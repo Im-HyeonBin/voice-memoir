@@ -6,6 +6,17 @@
 <title>목소리 발굴</title>
 <meta name="description" content="가족 영상, 통화 녹음, 음성 메모에 흩어진 한 사람의 목소리를 찾아 해마다 모아 드려요.">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="theme-color" content="#fbfaf7">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://voice.lab-it.net/">
+<meta property="og:title" content="목소리 발굴">
+<meta property="og:description" content="가족 영상, 통화 녹음, 음성 메모에 흩어진 한 사람의 목소리를 찾아 해마다 모아 드려요.">
+<meta property="og:image" content="https://voice.lab-it.net/static/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/static/fonts/VMSerif-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
@@ -46,7 +57,7 @@
       <h2>녹음 파일을 여기에 끌어다 놓으세요</h2>
       <p id="limitsNote">영상과 통화 녹음이 섞여 있어도 괜찮아요.</p>
       <div class="actions">
-        <label class="btn primary" for="fileInput">파일 고르기</label>
+        <button class="btn primary" id="pickFiles" type="button">파일 고르기</button>
         <input type="file" id="fileInput" multiple hidden>
         <button class="btn ghost" id="demoBtn">예시 녹음으로 해 보기</button>
       </div>
@@ -109,7 +120,7 @@
       <p class="hint">찾을 사람이 말하는 녹음을 올려 주세요. 5초면 되지만, 30초쯤 되면 멀리서 녹음한 목소리까지 더 많이 찾아요. 다른 목소리가 조금 섞여 있어도 가장 많이 말한 사람을 기준으로 삼아요.</p>
       <div class="refdrop" id="refDrop">
         <span id="refName">참고 녹음을 끌어다 놓거나</span>
-        <label class="linkbtn" for="refInput">파일 고르기</label>
+        <button class="linkbtn" id="pickRef" type="button">파일 고르기</button>
         <input type="file" id="refInput" hidden>
       </div>
       <button class="linkbtn" id="demoRefBtn" hidden>예시 참고 녹음으로 찾기</button>

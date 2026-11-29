@@ -513,3 +513,34 @@ def test_service_files_are_private(tmp_path, monkeypatch):
         assert audio.MAX_SEC == svc.limits.max_audio_sec + 60
     finally:
         os.umask(before)
+
+
+# ── 다듬기: 접근성·공유·보안 연락처 ─────────────────────
+def test_file_pickers_are_real_buttons(client):
+    """파일 고르기는 키보드(Tab·Enter)로 열 수 있는 버튼이다(숨긴 입력칸에 붙은 label은 Tab으로 못 간다)."""
+    page = client.get("/").text
+    assert 'id="pickFiles"' in page and 'id="pickRef"' in page
+    assert '<label class="btn' not in page and 'for="refInput"' not in page
+
+
+def test_share_preview_and_icons(client):
+    page = client.get("/").text
+    for tag in ('property="og:title"', 'property="og:image"', 'name="twitter:card"', 'rel="apple-touch-icon"'):
+        assert tag in page, tag
+    for path in ("/static/og.png", "/static/apple-touch-icon.png"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png", path
+
+
+def test_not_found_pages(client):
+    page = client.get("/없는-주소")
+    assert page.status_code == 404 and "페이지를 찾지 못했어요" in page.text and page.headers["content-type"].startswith("text/html")
+    api = client.get("/api/없는-주소")
+    assert api.status_code == 404 and api.json() == {"error": "찾지 못했어요."}
+
+
+def test_security_txt_and_resource_policy(client):
+    r = client.get("/.well-known/security.txt")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    assert "Contact:" in r.text and "Expires:" in r.text
+    assert client.get("/").headers["cross-origin-resource-policy"] == "same-origin"

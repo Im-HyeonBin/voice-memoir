@@ -663,6 +663,9 @@ async function boot() {
   } catch (e) { /* 안내 문구만 기본값으로 둔다 */ }
   addEventListener('scroll', () => $('#top').classList.toggle('scrolled', scrollY > 8), { passive: true });
   wireDrop($('#drop'), files => startUpload(files));
+  // 파일 고르기는 진짜 버튼으로 둬서 키보드(Tab·Enter)로도 열 수 있게 한다
+  $('#pickFiles').addEventListener('click', () => $('#fileInput').click());
+  $('#pickRef').addEventListener('click', () => $('#refInput').click());
   $('#fileInput').addEventListener('change', e => { if (e.target.files.length) startUpload(e.target.files); e.target.value = ''; });
   $('#demoBtn').addEventListener('click', startDemo);
   $('#homeBtn').addEventListener('click', () => go('home'));

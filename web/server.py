@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from fastapi import FastAPI, Request  # noqa: E402
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response  # noqa: E402
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response  # noqa: E402
+from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
@@ -133,11 +134,22 @@ async def headers(request: Request, call_next):
     h["X-Frame-Options"] = "DENY"
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
     h["Cross-Origin-Opener-Policy"] = "same-origin"
+    h["Cross-Origin-Resource-Policy"] = "same-origin"  # 다른 사이트가 녹음·글꼴을 가져다 쓰지 못하게"
     if request.url.path.startswith("/api/"):
         h["Cache-Control"] = "no-store"
     elif "Cache-Control" not in h:
         h["Cache-Control"] = "no-cache"
     return response
+
+
+@app.exception_handler(StarletteHTTPException)
+async def not_found(request: Request, exc: StarletteHTTPException):
+    """없는 주소: 화면 주소면 안내 페이지를, API·파일 주소면 짧은 JSON을 준다."""
+    path = request.url.path
+    if exc.status_code == 404 and not path.startswith(("/api/", "/static/")):
+        return HTMLResponse(PAGES["404.html"], status_code=404)
+    return JSONResponse({"error": "찾지 못했어요." if exc.status_code == 404 else str(exc.detail)},
+                        status_code=exc.status_code)
 
 
 @app.exception_handler(UserError)
@@ -169,7 +181,19 @@ def render(page: str) -> str:
     return html
 
 
-PAGES = {name: render(name) for name in ("index.html", "privacy.html")}
+PAGES = {name: render(name) for name in ("index.html", "privacy.html", "404.html")}
+SECURITY_TXT = """Contact: https://github.com/Im-HyeonBin/voice-memoir/issues
+Expires: 2027-11-30T00:00:00.000Z
+Preferred-Languages: ko, en
+Policy: https://voice.lab-it.net/privacy
+Canonical: https://voice.lab-it.net/.well-known/security.txt
+"""
+
+
+@app.get("/.well-known/security.txt", include_in_schema=False)
+def security_txt():
+    """보안 문제를 알릴 곳(RFC 9116)."""
+    return PlainTextResponse(SECURITY_TXT)
 
 
 @app.get("/", include_in_schema=False)
