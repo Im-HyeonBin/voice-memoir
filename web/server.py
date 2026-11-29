@@ -395,6 +395,17 @@ def review(sid: str, body: Review, request: Request):
     return {"ok": True}
 
 
+class DateFix(BaseModel):
+    date: str | None = Field(default=None, max_length=10)
+
+
+@app.post("/api/sessions/{sid}/files/{file}/date")
+def set_date(sid: str, file: int, body: DateFix, request: Request):
+    s = svc(request)
+    s.set_date(s.get(sid), file, body.date)
+    return {"ok": True}
+
+
 class Settings(BaseModel):
     person: str | None = Field(default=None, max_length=60)
     level: int | None = None

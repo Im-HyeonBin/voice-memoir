@@ -228,10 +228,11 @@ function acceptable(file) {
   const exts = S.limits ? S.limits.exts : ['m4a', 'mp3', 'wav', 'aac', 'flac', 'ogg', 'opus', 'amr', '3gp', 'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'];
   return exts.includes(ext);
 }
-async function startUpload(fileList) {
+async function startUpload(fileList, more = false) {
   let files = [...fileList];
   try {
-    await newSession();
+    if (!more) await newSession();
+    else if (!S.limits) S.limits = (await api('GET', '/api/info')).limits;
   } catch (e) { toast(e.message); return; }
   const bad = files.filter(f => !acceptable(f));
   files = files.filter(acceptable);
@@ -242,8 +243,9 @@ async function startUpload(fileList) {
     files = files.slice(0, S.limits.files);
   }
   S.localFiles = files.map(f => ({ file: f, name: f.name, state: 'wait', pct: 0, msg: '' }));
+  if (more) { S.picked = new Set(); S.result = S.voices = null; }
   go('scan');
-  $('#scanTitle').textContent = '녹음을 올리고 있어요';
+  $('#scanTitle').textContent = more ? '녹음을 더 올리고 있어요' : '녹음을 올리고 있어요';
   $('#scanNote').textContent = `파일 ${files.length}개 · 모두 ${bytes(files.reduce((a, f) => a + f.size, 0))}`;
   renderUploadRows();
   let ok = 0;
@@ -419,12 +421,21 @@ function renderPick() {
     if (sum.phone) t += ` 통화 녹음으로 보이는 파일 ${sum.phone}개는 통화 음질에 맞춰 따로 비교해요.`;
     if (sum.errors) t += ` 읽지 못한 파일이 ${sum.errors}개 있어요.`;
     $('#pickSummary').textContent = t;
-    $('#fileTable').innerHTML = (st.files || []).map(f => `<div class="frow">
+    const files = st.files || [];
+    const canRemove = !st.demo && files.length > 1;
+    $('#fileTable').innerHTML = files.map(f => `<div class="frow" data-f="${f.id}">
       <span class="name" title="${esc(f.name)}">${esc(f.name)}</span>
-      <span class="meta d">${f.date ? esc(f.date) + ' · ' + esc(f.basis) : '날짜 모름'}</span>
+      <span class="meta d"><span class="dt">${f.date ? esc(f.date) + ' · ' + esc(f.basis) : '날짜 모름'}</span>${dateButton(f, '고치기')}</span>
       <span class="meta l">${clock(f.seconds)}</span>
-      <span class="st ${f.error ? 'bad' : f.phone ? '' : 'ok'}">${f.error ? '읽지 못함' : f.phone ? '통화 녹음' : '살펴봄'}</span></div>`).join('');
+      <span class="st ${f.error ? 'bad' : f.phone ? '' : 'ok'}">${f.error ? '읽지 못함' : f.phone ? '통화 녹음' : '살펴봄'}${canRemove && f.upload ? ` <button class="linkbtn tiny rmfile" type="button" data-u="${esc(f.upload)}" data-name="${esc(f.name)}">빼기</button>` : ''}</span></div>`).join('');
+    const unsure = files.filter(f => f.unsure).length;
+    $('#dateHint').hidden = !unsure;
+    $('#dateHint').textContent = unsure ? `녹음 날짜가 정확하지 않은 파일이 ${unsure}개 있어요. 아래 목록에서 ‘고치기’로 날짜를 넣으면 해마다 묶기가 정확해져요.` : '';
+    if (unsure) $('#fileDetails').open = true;
+    bindDateButtons($('#fileTable'), async () => { S.status = await api('GET', ''); renderPick(); });
+    $$('#fileTable .rmfile').forEach(b => b.addEventListener('click', () => removeFile(b.dataset.u, b.dataset.name)));
   }
+  $('#addMore').hidden = !!st.demo;
   $('#demoRefBtn').hidden = !st.has_demo_ref;
   if (!$('#who').value && st.person && st.person !== '찾는 사람') $('#who').value = st.person;
   const list = S.voices || [];
@@ -454,6 +465,50 @@ function renderPick() {
   $('#moreBtn').textContent = `짧게 나온 목소리 ${rest}개 더 보기`;
   updateFind();
 }
+function dateButton(f, label) {
+  return ` <button class="linkbtn tiny fixdate" type="button" data-iso="${esc(f.iso || '')}" data-fixed="${f.fixed ? 1 : ''}">${label}</button>`;
+}
+function bindDateButtons(root, refresh) {
+  $$('.fixdate', root).forEach(b => b.addEventListener('click', () => {
+    const fileId = +b.closest('[data-f]').dataset.f;
+    openDateEditor(b.parentElement, fileId, b.dataset.iso, !!b.dataset.fixed, refresh);
+  }));
+}
+function openDateEditor(cell, fileId, iso, fixed, refresh) {
+  // 날짜를 못 찾았거나 틀린 파일은 사람이 고친다. 다시 찾지 않고 해마다 묶기만 바뀐다.
+  const today = new Date().toISOString().slice(0, 10);
+  cell.innerHTML = `<input type="date" class="dateinput" value="${esc(iso)}" min="1900-01-01" max="${today}" aria-label="녹음 날짜">
+    <button class="linkbtn tiny save" type="button">저장</button>${fixed ? '<button class="linkbtn tiny reset" type="button">원래대로</button>' : ''}
+    <button class="linkbtn tiny cancel" type="button">취소</button>`;
+  const input = $('.dateinput', cell);
+  input.focus();
+  const send = async value => {
+    try {
+      await api('POST', `/files/${fileId}/date`, { date: value });
+      await refresh();
+      toast(value ? '녹음 날짜를 고쳤어요.' : '원래 날짜로 돌렸어요.');
+    } catch (e) { toast(e.message); }
+  };
+  $('.save', cell).addEventListener('click', () => (input.value ? send(input.value) : toast('날짜를 골라 주세요.')));
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && input.value) send(input.value); });
+  const rs = $('.reset', cell);
+  if (rs) rs.addEventListener('click', () => send(null));
+  $('.cancel', cell).addEventListener('click', () => refresh());
+}
+async function removeFile(uid, name) {
+  if (!confirm(`${name}을 빼고 다시 살펴볼까요? 목소리를 다시 나누므로 찾을 사람은 다시 골라 주세요.`)) return;
+  try {
+    await api('DELETE', `/uploads/${uid}`);
+    await api('POST', '/scan');
+  } catch (e) { toast(e.message); return; }
+  S.localFiles = [];
+  S.picked = new Set();
+  S.result = S.voices = null;
+  go('scan');
+  $('#files').innerHTML = '';
+  poll();
+}
+
 let refFile = null;
 function activeTab() { return $('.tabs button.on').dataset.tab; }
 function updateFind() {
@@ -572,8 +627,8 @@ function renderResult() {
       const files = g.files.map(f => {
         const spans = f.spans, n = f.env.length;
         const on = i => { const c = (i + 0.5) / n; return spans.some(([a, b]) => a <= c && c <= b); };
-        return `<div class="row"><div class="fn">${esc(f.name)}${f.phone ? '<span class="tag">통화</span>' : ''}</div>
-          <div class="fd">${esc(f.date)}</div><div class="strip">${strip(f.env, i => on(i) ? MOSS : OTHER, 26)}</div></div>`;
+        return `<div class="row" data-f="${f.id}"><div class="fn">${esc(f.name)}${f.phone ? '<span class="tag">통화</span>' : ''}</div>
+          <div class="fd"><span class="dt">${esc(f.date)}</span>${dateButton(f, '날짜 고치기')}</div><div class="strip">${strip(f.env, i => on(i) ? MOSS : OTHER, 26)}</div></div>`;
       }).join('');
       const fname = `${person}_${g.title}_목소리.wav`.replace(/\s+/g, '_');
       const full = g.highlight && g.full_seconds > g.main.seconds + 1;
@@ -593,6 +648,7 @@ function renderResult() {
             <button class="nobtn">이 사람 아니에요</button></div>`).join('')}
         </details></div>`;
     }).join('');
+    bindDateButtons($('#timeline'), () => loadResult());
     $$('#timeline .yr').forEach((el, k) => {
       const g = r.groups[k];
       const url = apiUrl(`/groups/${r.view}/${encodeURIComponent(g.key)}.wav`);
@@ -665,6 +721,8 @@ async function boot() {
   wireDrop($('#drop'), files => startUpload(files));
   // 파일 고르기는 진짜 버튼으로 둬서 키보드(Tab·Enter)로도 열 수 있게 한다
   $('#pickFiles').addEventListener('click', () => $('#fileInput').click());
+  $('#addMore').addEventListener('click', () => $('#moreInput').click());
+  $('#moreInput').addEventListener('change', e => { if (e.target.files.length) startUpload(e.target.files, true); e.target.value = ''; });
   $('#pickRef').addEventListener('click', () => $('#refInput').click());
   $('#fileInput').addEventListener('change', e => { if (e.target.files.length) startUpload(e.target.files); e.target.value = ''; });
   $('#demoBtn').addEventListener('click', startDemo);

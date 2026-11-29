@@ -105,7 +105,12 @@
     <div class="head">
       <h1>찾을 사람을 골라 주세요</h1>
       <p id="pickSummary"></p>
-      <details class="filelist" id="fileDetails"><summary>파일마다 녹음 날짜 보기</summary><div id="fileTable"></div></details>
+      <p class="hint" id="dateHint" hidden></p>
+      <div class="filetools">
+        <details class="filelist" id="fileDetails"><summary>파일마다 녹음 날짜 보기·고치기</summary><div id="fileTable"></div></details>
+        <button class="linkbtn" id="addMore" type="button">녹음 더 올리기</button>
+        <input type="file" id="moreInput" multiple hidden>
+      </div>
     </div>
     <div class="tabs" role="tablist">
       <button role="tab" class="on" data-tab="voices" aria-selected="true">녹음에 나온 목소리에서 고르기</button>

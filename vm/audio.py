@@ -42,6 +42,7 @@ DATE_SOURCE_LABEL = {
     "filename": "파일 이름",
     "file": "파일 시각(부정확할 수 있음)",
     "unknown": "알 수 없음",
+    "user": "직접 고침",
 }
 
 

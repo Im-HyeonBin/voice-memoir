@@ -544,3 +544,76 @@ def test_security_txt_and_resource_policy(client):
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
     assert "Contact:" in r.text and "Expires:" in r.text
     assert client.get("/").headers["cross-origin-resource-policy"] == "same-origin"
+
+
+# ── 날짜 고치기, 녹음 더 올리기·빼기 ────────────────────
+def test_fix_date_regroups_without_new_search(client):
+    c = client
+    sid = new_session(c)
+    upload(c, sid, "2018-02-03 설날.wav", wav_bytes(("me", 6), ("other", 3)))
+    upload(c, sid, "녹음.wav", wav_bytes(("other", 2), ("me", 5)))  # 날짜 단서가 파일 시각뿐
+    c.post(f"/api/sessions/{sid}/scan")
+    drain(c.svc)
+    files = c.get(f"/api/sessions/{sid}").json()["files"]
+    unsure = next(f for f in files if f["name"] == "녹음.wav")
+    assert unsure["unsure"] and not unsure["fixed"]
+    me = c.get(f"/api/sessions/{sid}/voices").json()["voices"][0]["index"]
+    c.post(f"/api/sessions/{sid}/pick", json={"voices": [me]})
+    drain(c.svc)
+
+    r = c.post(f"/api/sessions/{sid}/files/{unsure['id']}/date", json={"date": "2020-07-01"})
+    assert r.status_code == 200 and not c.svc.queue  # 다시 찾지 않는다
+    res = c.get(f"/api/sessions/{sid}/result").json()
+    assert "2020" in [g["title"] for g in res["groups"]]
+    f = next(f for f in c.get(f"/api/sessions/{sid}").json()["files"] if f["id"] == unsure["id"])
+    assert f["fixed"] and f["iso"] == "2020-07-01" and f["basis"] == "직접 고친 날짜"
+    names = zipfile.ZipFile(io.BytesIO(c.get(f"/api/sessions/{sid}/download.zip").content)).namelist()
+    assert any("2020" in n for n in names)
+
+    c.post(f"/api/sessions/{sid}/scan")  # 다시 살펴봐도 고친 날짜는 남는다
+    drain(c.svc)
+    f = next(f for f in c.get(f"/api/sessions/{sid}").json()["files"] if f["id"] == unsure["id"])
+    assert f["fixed"] and f["iso"] == "2020-07-01"
+
+    c.post(f"/api/sessions/{sid}/files/{unsure['id']}/date", json={"date": None})  # 원래대로
+    f = next(f for f in c.get(f"/api/sessions/{sid}").json()["files"] if f["id"] == unsure["id"])
+    assert not f["fixed"] and f["unsure"]
+
+
+def test_fix_date_rejects_bad_values(client):
+    c = client
+    sid = new_session(c)
+    upload(c, sid, "a.wav", wav_bytes(("me", 2)))
+    c.post(f"/api/sessions/{sid}/scan")
+    drain(c.svc)
+    for bad in ("2100-01-01", "1800-01-01", "어제", "2020-13-40"):
+        r = c.post(f"/api/sessions/{sid}/files/0/date", json={"date": bad})
+        assert r.status_code == 400, bad
+    assert c.post(f"/api/sessions/{sid}/files/9/date", json={"date": "2020-01-01"}).status_code == 400
+
+
+def test_add_and_remove_files_after_scan(client):
+    c = client
+    sid = new_session(c)
+    upload(c, sid, "2018-01-01 a.wav", wav_bytes(("me", 3)))
+    upload(c, sid, "2019-01-01 b.wav", wav_bytes(("other", 3)))
+    c.post(f"/api/sessions/{sid}/scan")
+    drain(c.svc)
+    upload(c, sid, "2020-01-01 c.wav", wav_bytes(("me", 3)))  # 살펴본 뒤 더 올리기
+    c.post(f"/api/sessions/{sid}/scan")
+    drain(c.svc)
+    files = c.get(f"/api/sessions/{sid}").json()["files"]
+    assert len(files) == 3 and all(f["upload"] for f in files)
+    b = next(f for f in files if f["name"].startswith("2019"))
+    c.post(f"/api/sessions/{sid}/files/{b['id']}/date", json={"date": "2017-05-05"})
+    assert c.delete(f"/api/sessions/{sid}/uploads/{b['upload']}").json() == {"ok": True}  # 빼기
+    assert not c.svc.sessions[sid].date_overrides  # 뺀 파일의 고친 날짜도 지운다
+    c.post(f"/api/sessions/{sid}/scan")
+    drain(c.svc)
+    names = [f["name"] for f in c.get(f"/api/sessions/{sid}").json()["files"]]
+    assert names == ["2018-01-01 a.wav", "2020-01-01 c.wav"]
+
+
+def test_page_has_file_tools(client):
+    page = client.get("/").text
+    assert 'id="addMore"' in page and 'id="moreInput"' in page and 'id="dateHint"' in page

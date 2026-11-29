@@ -39,6 +39,7 @@ DATE_BASIS = {
     "filename": "파일 이름 기준",
     "file": "파일 시각 기준이라 정확하지 않을 수 있어요",
     "unknown": "날짜를 알 수 없어요",
+    "user": "직접 고친 날짜",
 }
 BUSY_STATES = {"queued", "scanning", "searching"}
 
@@ -114,6 +115,8 @@ class Session:
     same: set = field(default_factory=set)
     not_same: set = field(default_factory=set)
     notice: str = ""
+    date_overrides: dict = field(default_factory=dict)  # 사람이 고친 녹음 날짜 {파일 경로: date}
+    date_originals: dict = field(default_factory=dict)  # 고치기 전 날짜 {파일 경로: (date, 근거)}
     started: float = 0.0    # 지금 작업을 시작한 시각
     estimate: float = 0.0   # 지금 작업에 걸릴 것으로 보는 시간(초)
     hint: str = ""          # 줄에 선 찾기가 참고 녹음으로 찾는 것인지(어림에 쓴다)
@@ -365,6 +368,8 @@ class Service:
         u = s.uploads.pop(uid, None)
         if u is not None:
             shutil.rmtree(u.path.parent, ignore_errors=True)
+            s.date_overrides.pop(str(u.path), None)
+            s.date_originals.pop(str(u.path), None)
 
     def use_demo(self, s: Session) -> None:
         if self.demo_dir is None:
@@ -479,6 +484,10 @@ class Service:
                 s.progress = {"done": i, "total": n, "names": names}
 
             records = lib.scan(s.media_dir, progress=tick, devices=self.devices)
+            for r in records:
+                if r.path in s.date_overrides:
+                    s.date_originals[r.path] = (r.date, r.date_source)
+                    r.date, r.date_source = s.date_overrides[r.path], "user"
             cache = audio.AudioCache(max_files=6)
             clusters = discover_speakers(records, engine, cache)
             with s.lock:
@@ -588,6 +597,36 @@ class Service:
                 raise UserError("알 수 없는 답이에요.")
         self.submit(s, "search", self._search)
 
+    def set_date(self, s: Session, file: int, value: str | None) -> None:
+        """녹음 날짜를 사람이 고치거나(YYYY-MM-DD) 원래대로 돌린다(None). 다시 찾지 않고 해마다 묶기만 바꾼다."""
+        if s.busy:
+            raise UserError("하던 일이 끝난 뒤에 고쳐 주세요.")
+        if s.records is None or not 0 <= file < len(s.records):
+            raise UserError("녹음을 찾지 못했어요.")
+        r = s.records[file]
+        if value:
+            try:
+                d = date.fromisoformat(value)
+            except ValueError:
+                raise UserError("날짜를 2019-09-13처럼 적어 주세요.") from None
+            if not 1900 <= d.year or d > date.today():
+                raise UserError("1900년부터 오늘까지의 날짜만 넣을 수 있어요.")
+            s.date_originals.setdefault(r.path, (r.date, r.date_source))
+            s.date_overrides[r.path] = d
+            new, source = d, "user"
+        else:
+            s.date_overrides.pop(r.path, None)
+            if r.path not in s.date_originals:
+                return
+            new, source = s.date_originals.pop(r.path)
+        with s.lock:
+            r.date, r.date_source = new, source
+            if s.result is not None:
+                for c in [*s.result.clips, *s.result.maybe]:
+                    if c.path == r.path:
+                        c.date, c.date_source = new, source
+            s.views = {}  # 해마다 묶은 소리·zip을 새로 만든다
+
     def settings(self, s: Session, person: str | None = None, level: int | None = None) -> None:
         if person is not None:
             s.person = clean_person(person)
@@ -627,10 +666,13 @@ class Service:
             "estimate": round(s.estimate, 1),
         }
         if recs:
+            upload_of = {str(u.path): u.id for u in s.uploads.values()}
             out["files"] = [{"id": i, "name": Path(r.path).name, "date": day_text(r.date) if r.date else None,
+                             "iso": r.date.isoformat() if r.date else "", "fixed": r.date_source == "user",
+                             "unsure": r.date_source in ("file", "unknown"),
                              "basis": DATE_BASIS[r.date_source], "seconds": round(r.duration, 1),
                              "speech": round(r.speech_seconds, 1), "phone": bool(r.narrowband),
-                             "error": bool(r.error)} for i, r in enumerate(recs)]
+                             "error": bool(r.error), "upload": upload_of.get(r.path)} for i, r in enumerate(recs)]
             out["summary"] = {"files": len(recs), "seconds": round(sum(r.duration for r in recs), 1),
                               "speech": round(sum(r.speech_seconds for r in recs), 1),
                               "phone": sum(bool(r.narrowband) for r in recs),
@@ -707,7 +749,8 @@ class Service:
                 for path in sorted({c.path for c in gclips}, key=lambda p: fid[p]):
                     r = recs[fid[path]]
                     files.append({
-                        "id": fid[path], "name": Path(path).name,
+                        "id": fid[path], "name": Path(path).name, "iso": r.date.isoformat() if r.date else "",
+                        "fixed": r.date_source == "user",
                         "date": f"{day_text(r.date)} · {DATE_BASIS[r.date_source]}",
                         "phone": bool(r.narrowband), "env": self._file_env(s, path),
                         "spans": [[round(c.start / r.duration, 4), round(c.end / r.duration, 4)]

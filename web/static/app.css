@@ -114,7 +114,13 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; letter-spacing: -.02em
 /* 목소리 고르기 */
 .filelist { margin-top: 12px; font-size: 14px; color: var(--stone); }
 .filelist summary { cursor: pointer; color: var(--moss); width: max-content; }
-.filelist .frow { font-size: 14px; padding: 9px 2px; }
+.filelist .frow { font-size: 14px; padding: 9px 2px; grid-template-columns: 1fr 300px 64px 150px; }
+.filetools { display: flex; gap: 8px 20px; align-items: flex-start; flex-wrap: wrap; margin-top: 12px; }
+.filetools .filelist { margin-top: 0; flex: 1 1 100%; order: 2; }
+.filetools #addMore { font-size: 14px; padding: 0; order: 1; }
+.linkbtn.tiny { font-size: 13px; padding: 0 0 0 6px; }
+.dateinput { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; background: #fff; color: var(--ink); }
+.dateinput:focus { outline: 2px solid var(--moss); outline-offset: 1px; }
 .tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin-top: 14px; }
 .tabs button { background: none; border: 0; padding: 10px 0 12px; font-size: 16px; color: var(--stone); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs button.on { color: var(--moss); border-bottom-color: var(--moss); font-weight: 600; }
@@ -214,6 +220,8 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; letter-spacing: -.02em
   .head h1 { font-size: 30px; }
   .frow { grid-template-columns: 1fr auto; }
   .frow .meta.d, .frow .meta.l { display: none; }
+  .filelist .frow { grid-template-columns: 1fr auto; }
+  .filelist .frow .meta.d { display: block; grid-column: 1 / -1; order: 3; }
   .vrow { grid-template-columns: 48px 1fr; gap: 10px 14px; }
   .vrow .wave { grid-column: 1 / -1; }
   .vrow .pickbtn { grid-column: 1 / -1; justify-self: stretch; justify-content: center; }
