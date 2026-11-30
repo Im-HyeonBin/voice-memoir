@@ -37,6 +37,7 @@ MERGE_LINKAGE = "average"   # 쪼개진 같은 사람 묶음 합치기 방법
 MERGE_OFFSET = 0.0          # 합치는 기준 = same_person_sure + 이 값
 REF_SEED_TOP = True         # 참고 녹음: 가장 닮은 목소리가 같은 사람 기준을 넘으면 거기서도 따라간다
 SURE_CHAIN = True           # 참고 녹음: '확실히 같은 목소리'와 확실히 같은 목소리도 같은 사람으로
+CHAIN_MIN_SEC = 8.0         # 참고 녹음: 이보다 짧은 묶음에서는 따라가기를 시작하지 않는다(같은 사람으로는 본다)
 SAMPLE_CONTEXT = 8.0      # 목소리마다 들어 볼 구간을 대표 조각 앞뒤 이만큼 안에서 고른다
 
 
@@ -354,27 +355,41 @@ def target_from_reference(engine: VoiceEngine, wav: np.ndarray,
         protos = np.vstack([np.stack(wide), np.stack(narrow)])
         sims = {c.index: float(_sim(c.centroid[None], protos)[0]) for c in clusters}
         sure = {i for i, v in sims.items() if v >= cal.same_person_sure}
+        ref_sims = dict(sims)  # 참고 녹음과 바로 잰 닮은 정도(따라가며 올라가기 전)
+        via: dict[int, tuple[str | int, float]] = {i: ("ref", sims[i]) for i in sure}  # 같은 사람으로 본 까닭
         if SURE_CHAIN and cal.chain:  # 확실히 같은 목소리와 확실히 같을 만큼 닮은 목소리도 같은 사람으로 본다(쪼개진 묶음을 따라간다)
             cents = {c.index: c.centroid for c in clusters}
-            frontier = set(sure)
+            # 짧은 묶음은 대표 지문이 흔들리고 겹친 말소리가 섞이기 쉬워, 거기서 따라가면 남의 묶음으로 건너간다.
+            # 말소리 구간이 조금 바뀌자(silero-vad 6.3) 실제 회의에서 6초짜리 섞인 묶음을 거쳐 다른 사람 목소리
+            # 18분을 담거나, 가장 닮은 묶음이 5초짜리라 따라가기가 시작되지 않아 한 사람을 하나도 못 찾았다.
+            big = {c.index for c in clusters if c.seconds >= CHAIN_MIN_SEC}
+            frontier = sure & big
             if REF_SEED_TOP:
                 # 참고 녹음과 가장 닮은 목소리가 '같은 사람' 기준(same_person)을 넘으면 그 목소리에서도 따라간다.
                 # 짧은 참고 녹음은 다른 날 녹음과 '확실히 같은' 만큼 닮지 않아 따라가기가 시작되지 않았다.
                 # 실제 회의 41% → 62%(다른 사람 1.2% → 1.4%), 합성 세트·닮은 삼촌·한국어 영상은 그대로였다.
-                top = max(sims, key=sims.get)
+                pool = {i: v for i, v in sims.items() if i in big} or sims
+                top = max(pool, key=pool.get)
                 if sims[top] >= cal.same_person:
                     frontier.add(top)
                     sure.add(top)
+                    via.setdefault(top, ("top", sims[top]))
             while frontier:
-                ref = np.stack([cents[j] for j in frontier])
+                idx = sorted(frontier)
+                ref = np.stack([cents[j] for j in idx])
                 frontier = set()
                 for i, v in cents.items():
                     if i not in sure:
-                        best = float((ref @ v).max())
+                        row = ref @ v
+                        best = float(row.max())
                         sims[i] = max(sims[i], best)
                         if best >= cal.same_person_sure:
                             frontier.add(i)
+                            via[i] = (idx[int(row.argmax())], best)
                 sure |= frontier
+                frontier &= big
+        info["sure"] = {i: via[i] for i in sorted(sure)}
+        info["ref_sims"] = ref_sims
         info["unsure"] = sorted((i for i, v in sims.items() if cal.same_person <= v < cal.same_person_sure),
                                 key=lambda i: -sims[i])
         confirmed = [c for c in clusters if c.index in (set(same) | (sure if sure_protos else set()))]

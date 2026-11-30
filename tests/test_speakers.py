@@ -303,3 +303,64 @@ def test_reference_follows_from_most_similar_voice(engine):
         sp.REF_SEED_TOP = old
     assert len(before.rivals_wide) == 3
     assert len(after.rivals_wide) == 1 and np.allclose(after.rivals_wide[0], other.centroid)
+
+
+def test_reference_does_not_follow_from_short_voice(engine):
+    """짧은 묶음은 같은 사람으로 보되 거기서 따라가지는 않는다. 실제 회의에서 겹친 말소리가 섞인 6초짜리 묶음을 거쳐
+    다른 사람의 큰 묶음(373초)으로 건너가 그 사람 목소리 18분을 담았다."""
+    from dataclasses import replace as dc_replace
+
+    import vm.speakers as sp
+    from vm.speakers import SpeakerCluster, _normalize, target_from_reference
+
+    def cluster(i, v, sec):
+        v = _normalize(np.array(v, np.float32))
+        return SpeakerCluster(i, v, v, sec, ["x.wav"], [("x.wav", 0.0, 1.5)])
+
+    mine = cluster(1, [1.0, 0.0, 0.1], 60.0)
+    mixed = cluster(2, [0.7, 0.7, 0.1], 6.0)      # 참고와도, 다른 사람과도 확실히 닮은 짧은 섞인 묶음
+    other = cluster(3, [0.0, 1.0, 0.1], 300.0)    # 다른 사람
+    cal = engine.cal
+    assert float(mixed.centroid @ other.centroid) >= cal.same_person_sure > float(other.centroid @ ME_EMB)
+    engine.cal = dc_replace(cal, chain=True)
+    ref = compose(("me", 4))
+    old = sp.CHAIN_MIN_SEC
+    try:
+        t = target_from_reference(engine, ref, [mine, mixed, other], augment=False)
+        sp.CHAIN_MIN_SEC = 0.0
+        t0 = target_from_reference(engine, ref, [mine, mixed, other], augment=False)
+    finally:
+        sp.CHAIN_MIN_SEC = old
+    assert sorted(t.info["sure"]) == [1, 2]
+    assert len(t.rivals_wide) == 1 and np.allclose(t.rivals_wide[0], other.centroid)
+    assert 3 in t0.info["sure"] and len(t0.rivals_wide) == 0  # 예전에는 다른 사람까지 따라갔다
+
+
+def test_reference_seed_skips_short_top_voice(engine):
+    """참고 녹음과 가장 닮은 묶음이 짧으면, 길이가 넉넉한 묶음 가운데 가장 닮은 것에서 따라가기를 시작한다.
+    실제 회의에서 가장 닮은 묶음이 5초짜리라 따라가기가 시작되지 않고, 그 사람 큰 묶음이 경쟁자가 되어 하나도 못 찾았다."""
+    from dataclasses import replace as dc_replace
+
+    import vm.speakers as sp
+    from vm.speakers import SpeakerCluster, _normalize, target_from_reference
+
+    def cluster(i, v, sec):
+        v = _normalize(np.array(v, np.float32))
+        return SpeakerCluster(i, v, v, sec, ["x.wav"], [("x.wav", 0.0, 1.5)])
+
+    tiny = cluster(1, [1.0, 0.0, 0.1], 5.0)       # 참고 녹음을 자른 구간 같은 아주 닮은 짧은 묶음
+    big = cluster(2, [0.53, 0.85, 0.1], 40.0)     # 같은 사람 기준은 넘고 확실한 기준은 못 넘는 그 사람 큰 묶음
+    frag = cluster(3, [0.0, 1.0, 0.3], 20.0)      # big과 확실히 같음
+    other = cluster(4, [0.0, -1.0, 0.1], 30.0)    # 다른 사람
+    engine.cal = dc_replace(engine.cal, chain=True)
+    ref = compose(("me", 4))
+    old = sp.CHAIN_MIN_SEC
+    try:
+        t = target_from_reference(engine, ref, [tiny, big, frag, other], augment=False)
+        sp.CHAIN_MIN_SEC = 0.0
+        t0 = target_from_reference(engine, ref, [tiny, big, frag, other], augment=False)
+    finally:
+        sp.CHAIN_MIN_SEC = old
+    assert sorted(t.info["sure"]) == [1, 2, 3] and t.info["sure"][2][0] == "top"
+    assert len(t.rivals_wide) == 1 and np.allclose(t.rivals_wide[0], other.centroid)
+    assert sorted(t0.info["sure"]) == [1] and len(t0.rivals_wide) == 3  # 예전에는 자기 묶음이 경쟁자가 됐다
