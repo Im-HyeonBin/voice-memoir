@@ -483,7 +483,9 @@ class Service:
                 names = s.progress["names"] + ([name] if name else [])
                 s.progress = {"done": i, "total": n, "names": names}
 
-            records = lib.scan(s.media_dir, progress=tick, devices=self.devices)
+            # 올린 파일은 무작위 이름 폴더에 있어 경로 순서가 뒤죽박죽이다. 화면 목록이 파일 이름 순이 되게 다시 늘어놓는다.
+            records = sorted(lib.scan(s.media_dir, progress=tick, devices=self.devices),
+                             key=lambda r: (Path(r.path).name, r.path))
             for r in records:
                 if r.path in s.date_overrides:
                     s.date_originals[r.path] = (r.date, r.date_source)
