@@ -5,6 +5,12 @@ updates:
     directory: /web
     schedule: {interval: weekly}
     open-pull-requests-limit: 5
+    ignore:
+      # 6.3은 시끄러운 녹음에서 말소리를 더 잡아 실제 회의 시험(AMI)에서 잘못 담은 시간이
+      # 2.3분 → 19.8분으로 늘었다(2026-11-30, PR #3). 기준값을 다시 맞추기 전까지 6.2.1을 쓴다.
+      # 6.4 이상이 나오면 다시 알려 주므로 그때 같은 시험으로 다시 잰다.
+      - dependency-name: silero-vad
+        versions: ["6.3.x"]
   - package-ecosystem: docker
     directory: /
     schedule: {interval: weekly}
