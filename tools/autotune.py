@@ -146,6 +146,7 @@ class Tuner:
             got = sb.run(sid, todo, self.args.python, str(folder / "spec.json"), folder)
             done.update({k: v for k, v in got.items() if k in todo})
             (folder / "summary.json").write_text(json.dumps(done, ensure_ascii=False, indent=1))
+            time.sleep(self.args.rest)  # 집 서버가 무거운 작업을 오래 이어 하다 멈춘 적이 있어 사이사이 쉰다
         return done
 
     def cooldown(self) -> None:
@@ -156,7 +157,7 @@ class Tuner:
                                        capture_output=True, text=True, timeout=20).stdout.split()[0])
             except Exception:
                 return
-            if t < 75:
+            if t < self.args.max_temp:
                 return
             time.sleep(30)
 
@@ -256,6 +257,8 @@ def main() -> None:
     ap.add_argument("--work", required=True)
     ap.add_argument("--cache-root", required=True)
     ap.add_argument("--python", default=sys.executable)
+    ap.add_argument("--rest", type=float, default=120, help="한 번 잴 때마다 쉬는 시간(초)")
+    ap.add_argument("--max-temp", type=int, default=70, help="GPU가 이 온도(℃) 이상이면 식을 때까지 기다린다")
     Tuner(ap.parse_args()).run()
 
 
