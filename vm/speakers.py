@@ -38,6 +38,9 @@ MERGE_OFFSET = 0.0          # 합치는 기준 = same_person_sure + 이 값
 REF_SEED_TOP = True         # 참고 녹음: 가장 닮은 목소리가 같은 사람 기준을 넘으면 거기서도 따라간다
 SURE_CHAIN = True           # 참고 녹음: '확실히 같은 목소리'와 확실히 같은 목소리도 같은 사람으로
 CHAIN_MIN_SEC = 8.0         # 참고 녹음: 이보다 짧은 묶음에서는 따라가기를 시작하지 않는다(같은 사람으로는 본다)
+MIN_CLUSTER_SEC = 4.0       # 이보다 짧게 말한 목소리는 목소리 카드로 내놓지 않는다
+MINOR_RIVAL_SEC: float | None = None  # 정하면 카드로 내놓지 않은 짧은 목소리(이 길이 이상)도 경쟁자로 둔다
+SURE_PROTO_MIN_COHESION = 0.0  # 같은 사람으로 본 묶음 지문을 기준에 더할 때, 묶음 안 창들이 이만큼은 모여 있어야 한다(섞인 묶음 거르기)
 SAMPLE_CONTEXT = 8.0      # 목소리마다 들어 볼 구간을 대표 조각 앞뒤 이만큼 안에서 고른다
 
 
@@ -115,7 +118,7 @@ class Target:
 
     def set_rivals(self, clusters: list["SpeakerCluster"], exclude: set[int] = frozenset()) -> "Target":
         """폴더에 나온 다른 사람들을 경쟁자로 둔다. exclude는 찾을 사람과 같은 사람인 목소리 번호."""
-        others = [c for c in clusters if c.index not in exclude]
+        others = [c for c in clusters if c.index not in exclude] + list(getattr(clusters, "minor", []))
         empty = np.zeros((0, self.wide.shape[1]), np.float32)
         self.rivals_wide = np.stack([c.wide for c in others if c.wide is not None]) if any(
             c.wide is not None for c in others) else empty
@@ -133,6 +136,7 @@ class SpeakerCluster:
     members: list[tuple[str, float, float]]  # 대표 조각 (파일, 시작, 끝)
     phone_linked: bool = False
     sample: tuple[str, float, float] | None = None
+    cohesion: float = 1.0         # 묶음 창들과 대표 지문의 평균 닮은 정도(여러 사람이 섞이면 낮다)
 
     @property
     def centroid(self) -> np.ndarray:
@@ -169,10 +173,16 @@ def _augment(engine: VoiceEngine, pieces: list[np.ndarray]) -> tuple[list[np.nda
             _variant_protos(engine, wav, windows, narrow_variants(wav)))
 
 
+class ClusterList(list):
+    """목소리 카드 목록. minor에는 카드로 내놓지 않은 짧은 목소리를 둔다(MINOR_RIVAL_SEC를 정했을 때 경쟁자로만 쓴다)."""
+    minor: list = []
+
+
 def discover_speakers(records: list[FileRecord], engine: VoiceEngine, cache: AudioCache,
-                      distance: float | None = None, min_seconds: float = 4.0,
+                      distance: float | None = None, min_seconds: float | None = None,
                       max_windows: int = 4000, seed: int = 0, merge: bool = True) -> list[SpeakerCluster]:
     """라이브러리에 나오는 사람들을 말한 시간이 긴 순서로 돌려준다. merge면 쪼개진 같은 사람 묶음을 합친다."""
+    min_seconds = MIN_CLUSTER_SEC if min_seconds is None else min_seconds
     owners = [(ri, wi) for ri, r in enumerate(records) for wi in range(len(r.windows))]
     if not owners:
         return []
@@ -200,6 +210,7 @@ def discover_speakers(records: list[FileRecord], engine: VoiceEngine, cache: Aud
                    for m in top]
         raw.append({
             "centroid": centroids[k], "idx": idx, "members": members,
+            "cohesion": float((emb[idx] @ centroids[k]).mean()),
             "narrow_share": float(narrow_win[idx].mean()),
             "files": {records[owners[m][0]].path for m in idx},
         })
@@ -220,19 +231,24 @@ def discover_speakers(records: list[FileRecord], engine: VoiceEngine, cache: Aud
             best["narrow"] = _normalize(best["narrow"] + n["centroid"])
             best["linked"] = True
         else:
-            clusters_out.append(SpeakerCluster(0, None, n["centroid"], 0.0, [], n["members"]))
+            clusters_out.append(SpeakerCluster(0, None, n["centroid"], 0.0, [], n["members"], cohesion=n["cohesion"]))
             clusters_out[-1].seconds = len(n["idx"]) * HOP + (WIN - HOP)
             clusters_out[-1].files = sorted(n["files"])
     for c in wide:
         clusters_out.append(SpeakerCluster(
             0, c["centroid"], c["narrow"], len(c["idx"]) * HOP + (WIN - HOP),
-            sorted(c["files"]), c["members"], phone_linked=c["linked"]))
+            sorted(c["files"]), c["members"], phone_linked=c["linked"], cohesion=c["cohesion"]))
 
-    clusters_out = [c for c in clusters_out if c.seconds >= min_seconds]
+    minor = sorted((c for c in clusters_out if c.seconds < min_seconds and MINOR_RIVAL_SEC is not None
+                    and c.seconds >= MINOR_RIVAL_SEC), key=lambda c: c.seconds, reverse=True)
+    clusters_out = ClusterList(c for c in clusters_out if c.seconds >= min_seconds)
     clusters_out.sort(key=lambda c: c.seconds, reverse=True)
     for i, c in enumerate(clusters_out, 1):
         c.index = i
         c.sample = _sample_clip(c, records, engine, cache)
+    for i, c in enumerate(minor, 1):
+        c.index = -i  # 카드 번호와 겹치지 않게
+    clusters_out.minor = minor
     return clusters_out
 
 
@@ -314,7 +330,7 @@ def target_from_clusters(selected: list[SpeakerCluster], clusters: list[SpeakerC
     if cache is not None:
         pieces = [cache.slice(p, s0, e0) for c in selected if c.wide is not None for p, s0, e0 in c.members]
         enroll = _join_enroll(pieces)
-    followed = [c for c in clusters or [] if c.index in extra]
+    followed = [c for c in clusters or [] if c.index in extra and c.cohesion >= SURE_PROTO_MIN_COHESION]
     wide += [c.wide for c in followed if c.wide is not None]
     narrow += [c.narrow for c in followed]
     target = Target(np.stack(wide), np.stack(narrow), "자동 발견",
@@ -392,7 +408,8 @@ def target_from_reference(engine: VoiceEngine, wav: np.ndarray,
         info["ref_sims"] = ref_sims
         info["unsure"] = sorted((i for i, v in sims.items() if cal.same_person <= v < cal.same_person_sure),
                                 key=lambda i: -sims[i])
-        confirmed = [c for c in clusters if c.index in (set(same) | (sure if sure_protos else set()))]
+        confirmed = [c for c in clusters if c.index in same
+                     or (sure_protos and c.index in sure and c.cohesion >= SURE_PROTO_MIN_COHESION)]
         wide += [c.wide for c in confirmed if c.wide is not None]
         narrow += [c.narrow for c in confirmed]
     merged: list[list[float]] = []  # 겹치는 창을 이어 붙여 같은 소리가 두 번 들어가지 않게

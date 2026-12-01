@@ -28,6 +28,16 @@ from .engine import HOP, WIN, VoiceEngine
 CACHE_VERSION = f"v3-win{WIN}-hop{HOP}"
 
 
+def scan_signature() -> str:
+    """말소리 찾기·창 설정이 기본값과 다르면 그 값을 캐시 키에 붙인다(기본값이면 빈 문자열이라 기존 캐시를 그대로 쓴다)."""
+    from vm import engine as E
+    now = (E.MIN_WIN, E.VAD_THRESHOLD, E.VAD_MIN_SPEECH_MS, E.VAD_MIN_SILENCE_MS, E.VAD_PAD_MS, E.VAD_GAIN_DBFS)
+    return "" if now == _SCAN_DEFAULTS else "|scan" + repr(now)
+
+
+_SCAN_DEFAULTS = (0.8, 0.5, 300, 200, 60, None)  # vm/engine.py 기본값(실험 도구가 바꿔도 키가 섞이지 않게 값으로 둔다)
+
+
 @dataclass
 class FileRecord:
     path: str
@@ -149,7 +159,7 @@ class Library:
     def _key(self, path: Path) -> str:
         st = path.stat()
         model = "" if self.engine.model == "ecapa" else f"|{self.engine.model}"  # 기존 캐시는 그대로 쓴다
-        raw = f"{CACHE_VERSION}|{path.resolve()}|{st.st_size}|{st.st_mtime_ns}{model}"
+        raw = f"{CACHE_VERSION}|{path.resolve()}|{st.st_size}|{st.st_mtime_ns}{model}{scan_signature()}"
         return hashlib.sha1(raw.encode()).hexdigest()
 
     def analyze(self, path: str | Path) -> FileRecord:

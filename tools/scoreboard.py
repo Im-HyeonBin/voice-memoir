@@ -28,9 +28,14 @@ SETS = {
     "public": ["tools/evaluate_public_demo.py"],
     "ami": ["tools/evaluate_ami.py", "--data", "data_ami_check"],
     "msdwild": ["tools/evaluate_msdwild.py", "--data", "data_msdwild"],
+    "ami_dev": ["tools/evaluate_ami.py", "--data", "data_ami_check", "--groups", "ES2011", "IS1008", "TS3004"],
+    # 확인용: 다 고친 뒤 한 번만 잰다. 기본 목록에 넣지 않는다.
+    "ami_heldout": ["tools/evaluate_ami.py", "--data", "data_ami_check", "--groups", "EN2002"],
 }
+DEFAULT_SETS = [s for s in SETS if s != "ami_heldout"]
 NAMES = {"demo": "예시 녹음", "hard": "어려운 세트", "cond": "시끄러운 곳", "overlap": "겹쳐 말하기",
-         "public": "공개 예시", "ami": "실제 회의(AMI)", "msdwild": "한국어 실제 영상"}
+         "public": "공개 예시", "ami": "실제 회의(AMI)", "msdwild": "한국어 실제 영상",
+         "ami_dev": "실제 회의 개발용", "ami_heldout": "실제 회의 확인용"}
 
 PCT = r"(\d+(?:\.\d+)?)%"
 SEC = r"(\d+(?:\.\d+)?)초"
@@ -123,29 +128,38 @@ def parse_msdwild(text: str) -> dict:
 
 
 PARSERS = {"demo": parse_demo_hard, "hard": parse_demo_hard, "cond": parse_cond, "overlap": parse_overlap,
-           "public": parse_public, "ami": parse_ami, "msdwild": parse_msdwild}
+           "public": parse_public, "ami": parse_ami, "msdwild": parse_msdwild, "ami_dev": parse_ami,
+           "ami_heldout": parse_ami}
 
 
 def summarize(folder: Path) -> dict:
     summary = {}
     for name, parse in PARSERS.items():
-        files = sorted(folder.glob(f"out_{name}*.txt")) or sorted(folder.glob(f"{name}.txt"))
+        files = sorted(folder.glob(f"out_{name}_*.txt")) or sorted(folder.glob(f"{name}.txt"))
         if files:
             summary[name] = parse(files[0].read_text(encoding="utf-8"))
     (folder / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     return summary
 
 
-def run(tag: str, sets: list[str], python: str) -> None:
-    folder = SCORES / tag
+def run(tag: str, sets: list[str], python: str, spec: str | None = None, out: Path | None = None) -> dict:
+    """세트마다 평가 도구를 돌려 출력(세트.txt)과 요약을 남긴다. spec을 주면 tools/expdriver.py로 손잡이를 바꿔 돌린다."""
+    folder = out or SCORES / tag
     folder.mkdir(parents=True, exist_ok=True)
+    wrap = ["tools/expdriver.py", str(Path(spec).resolve())] if spec else []
+    failed = []
     for name in sets:
         t0 = time.time()
         print(f"[{time.strftime('%H:%M:%S')}] {NAMES[name]} …", flush=True)
         with open(folder / f"{name}.txt", "w", encoding="utf-8") as f:
-            res = subprocess.run([python, *SETS[name]], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+            res = subprocess.run([python, *wrap, *SETS[name]], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT)
+        if res.returncode:
+            failed.append(name)
         print(f"   {'끝' if res.returncode == 0 else f'실패({res.returncode})'} {time.time() - t0:.0f}초", flush=True)
-    summarize(folder)
+    summary = summarize(folder)
+    for name in failed:
+        summary.pop(name, None)
+    return summary
 
 
 def worse(key: str, a: float, b: float) -> bool:
@@ -195,8 +209,9 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("tag")
-    r.add_argument("--sets", nargs="+", default=list(SETS), choices=list(SETS))
+    r.add_argument("--sets", nargs="+", default=DEFAULT_SETS, choices=list(SETS))
     r.add_argument("--python", default=sys.executable)
+    r.add_argument("--spec", help="tools/expdriver.py 실험 설정(JSON)")
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
@@ -204,7 +219,7 @@ def main() -> None:
     p.add_argument("folder")
     args = ap.parse_args()
     if args.cmd == "run":
-        run(args.tag, args.sets, args.python)
+        run(args.tag, args.sets, args.python, args.spec)
     elif args.cmd == "compare":
         compare(args.a, args.b)
     else:

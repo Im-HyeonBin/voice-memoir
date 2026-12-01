@@ -117,6 +117,12 @@ BENCH_MODELS = {
 WIN = 1.5      # 지문을 뽑는 창 길이(초)
 HOP = 0.75     # 창 이동 간격(초)
 MIN_WIN = 0.8  # 이보다 짧은 말소리 조각은 지문이 불안정해 버린다
+# 말소리 구간 찾기(silero-vad) 설정. 바꾸면 스캔 캐시 키가 달라진다(vm/library.py scan_signature).
+VAD_THRESHOLD = 0.5         # 말소리로 볼 확률
+VAD_MIN_SPEECH_MS = 300
+VAD_MIN_SILENCE_MS = 200
+VAD_PAD_MS = 60
+VAD_GAIN_DBFS: float | None = None  # 정하면 말소리 찾기 전에만 소리 크기를 이 최댓값(dBFS)으로 맞춘다(멀리서 작게 녹음된 말)
 EMB_DIM = 192  # ECAPA 지문 길이
 
 
@@ -239,10 +245,15 @@ class VoiceEngine:
     def speech_regions(self, wav: np.ndarray) -> list[tuple[float, float]]:
         if len(wav) < SR * MIN_WIN:
             return []
+        x = wav
+        if VAD_GAIN_DBFS is not None:
+            peak = float(np.abs(wav).max())
+            if peak > 0:
+                x = (wav * (10 ** (VAD_GAIN_DBFS / 20) / peak)).astype(np.float32)
         stamps = get_speech_timestamps(
-            torch.from_numpy(wav), self.vad, sampling_rate=SR,
-            min_speech_duration_ms=300, min_silence_duration_ms=200,
-            speech_pad_ms=60, return_seconds=True,
+            torch.from_numpy(x), self.vad, sampling_rate=SR, threshold=VAD_THRESHOLD,
+            min_speech_duration_ms=VAD_MIN_SPEECH_MS, min_silence_duration_ms=VAD_MIN_SILENCE_MS,
+            speech_pad_ms=VAD_PAD_MS, return_seconds=True,
         )
         return [(float(t["start"]), float(t["end"])) for t in stamps]
 
