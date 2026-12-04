@@ -1,6 +1,6 @@
 # 목소리 발굴 온라인 서비스. CPU로만 돈다(GPU를 쓰면 집 서버 전체가 멈춘 적이 있다).
 # 모델 가중치는 이미지에 넣지 않고 읽기 전용으로 붙인다(deploy/compose.yml).
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 WORKDIR /app
 COPY web/requirements.txt /tmp/requirements.txt
