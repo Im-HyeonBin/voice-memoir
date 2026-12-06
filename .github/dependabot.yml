@@ -1,0 +1,19 @@
+# Weekly notices of new versions of the packages, base image and GitHub Actions the online service uses (including security fixes)
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /web
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    ignore:
+      # 6.3 picks up more speech in noisy recordings, which raised the wrongly included time in the real-meeting test (AMI)
+      # from 2.3 to 19.8 minutes (2026-11-30, PR #3). Stay on 6.2.1 until the thresholds are re-tuned.
+      # Dependabot will notify again when 6.4 or later appears; measure again with the same test then.
+      - dependency-name: silero-vad
+        versions: ["6.3.x"]
+  - package-ecosystem: docker
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}

@@ -1,0 +1,7 @@
+# The image holds code only (no weights, recordings or test material)
+*
+!visual.py
+!vm/
+!web/
+web/mock/
+**/__pycache__/

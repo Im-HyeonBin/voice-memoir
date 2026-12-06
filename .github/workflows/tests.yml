@@ -1,0 +1,25 @@
+# Tests that run without model weights or data. The same sequence (fresh clone -> install CPU torch -> ruff -> pytest)
+# was run unchanged on an Ubuntu 24.04 / Python 3.12 server to confirm it. The 6 tests that need weights are skipped.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install (CPU torch)
+        run: pip install -r requirements.txt -r requirements-dev.txt -c web/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Lint
+        run: ruff check --select F,E9 app.py cli.py visual.py vm tools tests web
+      - name: Tests
+        run: python -m pytest tests -rs

@@ -1,0 +1,33 @@
+# On the home server (vm2): cd ~/voice-memoir && docker compose -f deploy/compose.yml up -d --build
+# Public access is handed to 127.0.0.1:8600 by the Cloudflare tunnel (no port is opened to the outside).
+# New outgoing connections from the container are blocked by deploy/egress.sh (keyed on the bridge name br-voice).
+services:
+  web:
+    build: ..
+    image: voice-memoir-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8600:8600"
+    volumes:
+      - ../models:/app/models:ro          # speaker-fingerprint and target-speaker-extraction weights (not in the repository)
+      - ${VM_DEMO_HOST_DIR:-../deploy/demo}:/app/demo:ro
+      - data:/data                        # session folders (uploaded recordings); deleted 1 hour after last use and on restart
+    environment:
+      VM_DEMO_DIR: /app/demo/library
+      VM_DEMO_REF: /app/demo/reference.wav
+      VM_THREADS: "3"
+    read_only: true
+    tmpfs:
+      - /tmp:size=2g
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 8g
+    memswap_limit: 8g  # same as memory, so no swap is used (so recording pieces never land in disk swap)
+    cpus: 3            # vm2 has 4 CPUs; one is left for other services
+    pids_limit: 256
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.name: br-voice
+volumes:
+  data:

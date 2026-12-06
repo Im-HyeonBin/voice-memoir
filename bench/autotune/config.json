@@ -1,0 +1,196 @@
+{
+ "_설명": "tools/autotune.py 설정. 목표·제약·손잡이. 돌아가는 중에 고쳐도 된다(손잡이를 더하면 다음 바퀴에 반영).",
+ "base": {
+  "const": {},
+  "cal": {}
+ },
+ "stage1": [
+  "ami_dev",
+  "ami",
+  "msdwild"
+ ],
+ "stage2": [
+  "demo",
+  "hard",
+  "cond",
+  "overlap",
+  "public"
+ ],
+ "goals": [
+  {
+   "name": "실제 회의 참고 녹음 방식 찾은 비율",
+   "metrics": [
+    "ami_dev.참고.찾은 비율",
+    "ami.참고.찾은 비율"
+   ],
+   "start": 62,
+   "target": 70
+  },
+  {
+   "name": "한국어 영상 참고 방식 담은 것 중 다른 사람",
+   "metrics": [
+    "msdwild.참고.다른 사람"
+   ],
+   "start": 25.4,
+   "target": 10
+  },
+  {
+   "name": "한국어 영상 자동 방식 담은 것 중 다른 사람",
+   "metrics": [
+    "msdwild.자동.다른 사람"
+   ],
+   "start": 15.3,
+   "target": 8
+  }
+ ],
+ "constraints": [
+  {
+   "metric": "ami.참고.다른 사람",
+   "max": 2.0
+  },
+  {
+   "metric": "ami_dev.참고.다른 사람",
+   "max_rise": 0.5
+  },
+  {
+   "metric": "ami.자동1.찾은 비율",
+   "max_drop": 1
+  },
+  {
+   "metric": "ami_dev.자동1.찾은 비율",
+   "max_drop": 1
+  },
+  {
+   "metric": "ami.자동1.다른 사람",
+   "max_rise": 0.5
+  },
+  {
+   "metric": "ami_dev.자동1.다른 사람",
+   "max_rise": 0.5
+  },
+  {
+   "metric": "ami.참고+확인.찾은 비율",
+   "max_drop": 1
+  },
+  {
+   "metric": "msdwild.참고.찾은 비율",
+   "min": 78
+  },
+  {
+   "metric": "msdwild.자동.찾은 비율",
+   "min": 78
+  }
+ ],
+ "knobs": [
+  {
+   "name": "vm.speakers.REF_SURE_MIN",
+   "kind": "const",
+   "default": null,
+   "values": [
+    0.79,
+    0.8
+   ]
+  },
+  {
+   "name": "vm.speakers.CHAIN_SURE_MIN",
+   "kind": "const",
+   "default": null,
+   "values": [
+    0.78,
+    0.8
+   ]
+  },
+  {
+   "name": "vm.speakers.SURE_PROTO_MIN_COHESION",
+   "kind": "const",
+   "default": 0.0,
+   "values": [
+    0.55,
+    0.6,
+    0.65,
+    0.7,
+    0.8,
+    0.82
+   ]
+  },
+  {
+   "name": "vm.speakers.MINOR_RIVAL_SEC",
+   "kind": "const",
+   "default": null,
+   "values": [
+    1.5,
+    2.5
+   ]
+  },
+  {
+   "name": "cluster_distance",
+   "kind": "cal",
+   "default": 0.377,
+   "values": [
+    0.33,
+    0.35,
+    0.4
+   ]
+  },
+  {
+   "name": "vm.engine.VAD_GAIN_DBFS",
+   "kind": "const",
+   "default": null,
+   "values": [
+    -3.0
+   ]
+  },
+  {
+   "name": "vm.engine.VAD_THRESHOLD",
+   "kind": "const",
+   "default": 0.5,
+   "values": [
+    0.4,
+    0.3
+   ]
+  },
+  {
+   "name": "vm.engine.MIN_WIN",
+   "kind": "const",
+   "default": 0.8,
+   "values": [
+    0.6
+   ]
+  },
+  {
+   "name": "vm.engine.VAD_MIN_SPEECH_MS",
+   "kind": "const",
+   "default": 300,
+   "values": [
+    200
+   ]
+  },
+  {
+   "name": "vm.speakers.CHAIN_MIN_SEC",
+   "kind": "const",
+   "default": 8.0,
+   "values": [
+    6.0,
+    12.0
+   ]
+  },
+  {
+   "name": "same_person_sure",
+   "kind": "cal",
+   "default": 0.76,
+   "values": [
+    0.74,
+    0.78
+   ]
+  },
+  {
+   "name": "rival_margin",
+   "kind": "cal",
+   "default": 0.048,
+   "values": [
+    0.03,
+    0.07
+   ]
+  }
+ ]
+}

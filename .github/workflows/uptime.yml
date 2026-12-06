@@ -1,0 +1,27 @@
+# Check every hour that voice.lab-it.net responds. After three consecutive failures this job fails,
+# and GitHub emails the repository owner a failure notice (Settings -> Notifications -> Actions).
+# GitHub stops scheduled runs after 60 days without repository activity; re-enable them on the Actions page then.
+name: uptime
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check service health
+        run: |
+          for i in 1 2 3; do
+            body=$(curl -fsS --max-time 20 -A "voice-memoir-uptime/1.0 (+https://github.com/Im-HyeonBin/voice-memoir)" https://voice.lab-it.net/api/health) \
+              && echo "$body" | grep -q '"ready":true' && { echo "OK: $body"; exit 0; }
+            echo "Failure $i: ${body:-no response}"
+            sleep 30
+          done
+          echo "::error::voice.lab-it.net did not respond three times in a row"
+          exit 1

@@ -1,0 +1,4 @@
+The example recordings are synthetic recordings made from public voices only (not real family recordings).
+- Korean speakers: Zeroth-Korean test set (OpenSLR 40), CC BY 4.0. The target person is speaker 118
+- English speakers: LibriSpeech samples (CC BY 4.0), VOiCES samples (CC BY 4.0)
+- Noise and telephone quality were applied with the method in tools/make_demo_library.py

@@ -1,0 +1,17 @@
+[theme]
+base = "light"
+primaryColor = "#2f5d50"
+backgroundColor = "#fbfaf7"
+secondaryBackgroundColor = "#f1efe8"
+textColor = "#1f2328"
+
+[server]
+headless = true
+# File watching is off because scanning SpeechBrain's lazily loaded modules floods the log with errors
+fileWatcherType = "none"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

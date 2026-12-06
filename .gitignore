@@ -1,0 +1,36 @@
+# Runtime environment, caches, outputs
+.venv/
+.cache/
+__pycache__/
+*.pyc
+exports/
+.DS_Store
+*.tmp
+*.part
+
+# Model weights and data: not kept in the repository (see the README 'Run' and 'Data sources' sections and tools/fetch_data.py)
+models/
+/data
+demo_sources/others/
+
+# Personal voice recordings and the demo and test sets built from them. They can be rebuilt with tools/make_demo_library.py
+# and tools/make_hard_benchmark.py (without the personal recording, public Korean speakers are used instead)
+demo_sources/*.wav
+demo_library/
+bench/hard/
+
+# Test-set audio that can be rebuilt with the generators
+bench/cond/
+bench/overlap/
+
+# Portfolio write-ups (Word) are delivered separately
+docs/*.docx
+docs/*.pdf
+/data_ami_check/
+/data_msdwild/
+bench/msdwild_lang.json
+
+# Online service session folders (uploaded recordings) and local run settings
+/.webdata/
+/.claude/
+/web/mock/

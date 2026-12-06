@@ -1,0 +1,17 @@
+# Use the same versions as the online-service container by passing web/requirements.txt as constraints:
+#   pip install -r requirements.txt -c web/requirements.txt
+# (When Dependabot bumps web/requirements.txt, the GitHub tests run with that version too)
+torch
+torchaudio
+speechbrain==1.1.0
+silero-vad
+streamlit==1.59.0
+faster-whisper==1.2.1
+soundfile
+scikit-learn
+numpy
+huggingface_hub
+PyYAML
+fastapi
+uvicorn
+python-multipart
