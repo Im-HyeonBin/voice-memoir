@@ -9,6 +9,6 @@ scipy==1.18.1
 numpy==2.5.5
 PyYAML==6.0.3
 huggingface_hub==1.33.0
-fastapi==0.165.0
+fastapi==0.165.2
 uvicorn==0.54.0
 python-multipart==0.0.34
