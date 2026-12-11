@@ -1,6 +1,6 @@
 # Voice Excavation online service. Runs on the CPU only (using the GPU once froze the entire home server).
 # Model weights are not put in the image; they are mounted read-only (deploy/compose.yml).
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 WORKDIR /app
 COPY web/requirements.txt /tmp/requirements.txt
