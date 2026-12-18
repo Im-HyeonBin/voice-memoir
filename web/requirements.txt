@@ -4,7 +4,7 @@ torch==2.12.1
 torchaudio==2.11.1
 silero-vad==6.2.1
 soundfile==0.14.0
-scikit-learn==1.9.1
+scikit-learn==1.10.0
 scipy==1.18.1
 numpy==2.5.5
 PyYAML==6.0.3
