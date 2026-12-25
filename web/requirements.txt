@@ -1,6 +1,6 @@
 # Only what the online service (container) needs. The Streamlit interface, transcription and the ECAPA family are not included.
 # The same versions were tested in the Mac development environment (.venv) and in GitHub Actions.
-torch==2.12.1
+torch==2.16.0
 torchaudio==2.11.1
 silero-vad==6.2.1
 soundfile==0.14.0
